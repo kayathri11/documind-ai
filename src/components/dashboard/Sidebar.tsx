@@ -13,6 +13,8 @@ import {
   X,
 } from "lucide-react";
 
+import UserAccount from "@/components/dashboard/UserAccount";
+
 const navigation = [
   {
     id: "overview",
@@ -53,7 +55,6 @@ export default function Sidebar({
 }: SidebarProps) {
   return (
     <>
-      {/* Mobile backdrop */}
       {isOpen && (
         <button
           type="button"
@@ -71,7 +72,10 @@ export default function Sidebar({
         }`}
       >
         <div className="mb-8 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
+          <Link
+            href="/"
+            className="flex items-center gap-2"
+          >
             <BrainCircuit className="h-8 w-8 text-indigo-400" />
 
             <span className="text-lg font-bold">
@@ -137,9 +141,11 @@ export default function Sidebar({
         </div>
 
         <div className="mt-auto border-t border-zinc-800 pt-4">
+          <UserAccount />
+
           <Link
             href="/"
-            className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
+            className="mt-2 flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
           >
             <ArrowLeft size={18} />
             Back to home
