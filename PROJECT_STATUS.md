@@ -1,41 +1,55 @@
 # DocuMind AI project status
 
-**Last verified application checkpoint:** `252e2ad` (`feat: implement authentication and persistent document management`). The inspection began with a clean `main` that matched its local `origin/main` tracking ref. Development environment versions were Node.js `24.22.2`, npm `11.19.1`, Next.js `16.5.3`, and React `19.3.1`.
+Phase 3 hardening and hosted-schema adoption fixes were developed on `feat/phase-3-security-hardening` from `99bcd34`. The prior application checkpoint was `252e2ad`. The approved migration `20261224000300` is applied and verified on the existing hosted development project. Both private backups remain intact, and all seven hosted smoke scenarios passed. Vercel checks move to deployment.
 
-## Verified from repository source
+## Phase 3 review disposition
 
-| Area | Implementation observed |
+| Finding | Current implementation |
 | --- | --- |
-| Landing and dashboard | Next.js App Router pages under `src/app`, with landing, auth, and dashboard components under `src/components`. The dashboard includes Workspace, Documents, Chat history, and Settings. Responsive classes and mobile navigation are present. |
-| Authentication | `AuthForm` calls Supabase for email/password signup and login. `/auth/confirm` exchanges a confirmation code for a session. The proxy handles cookie updates and redirects. The dashboard and document handlers also check the authenticated user server-side. |
-| Account and profile | `UserAccount` reads the signed-in user's `profiles` row for a display name, has fallbacks to auth metadata and email, and supports local sign-out. |
-| PDF upload | `POST /api/documents` verifies the user and validates the PDF size, MIME type, extension, and `%PDF-` header. It writes the file to a user/document path in Supabase Storage and inserts a Postgres metadata row with `pending` status. The upload path attempts compensating cleanup on metadata errors when a lookup confirms that no row exists. |
-| Document library and deletion | `GET /api/documents` queries the user's metadata. The library supports loading, error, and empty states and can select a saved document into the workspace. `DELETE /api/documents/[id]` checks ownership and the expected storage path, then removes the object and metadata. |
-| Chat and settings | Chat keeps messages in React state and returns a fixed reply. History and settings are placeholders. There is no document extraction, embedding, vector retrieval, Gemini generation, or persisted conversation implementation in the repository. |
+| Legacy compatibility and partial migration | One transaction checks legacy table shape, backfills missing conversation owners from their documents, and validates the composite FK before removing the recognized single-column FK. The account FK changes from `CASCADE` to `RESTRICT`, while document-to-conversation and conversation-to-message cascades remain. Conflicting rows, unsafe triggers, unrecognized overlapping FKs, or unexpected inherited browser privileges cause rollback. |
+| Interrupted uploads | Reselecting the same filename and bytes resumes the owner's reservation or returns the completed document without a browser retry key. The list shows unfinished uploads. Owners can explicitly discard a reservation after 15 minutes without an admitted retry. The application does not run background deletion. |
+| Storage quota and rate limiting | PostgreSQL serializes operations per owner. The configurable defaults are 25 MiB total reserved document bytes and six upload attempts per 900-second window. Ready, unfinished, and deleting rows count against storage. The rate check runs before multipart parsing and returns HTTP 429 with `Retry-After` when exceeded. |
+| Storage SDK failure handling | Tests use the installed Storage SDK with an HTTP double. Authorization, transport, provider, and missing-bucket errors retain deletion metadata. An uncoded 404 is ambiguous. Only a successful removal acknowledgment or an explicit 404/`NoSuchKey` confirms removal or absence. |
+| Document pagination | Deferred. Ordering is stable by creation time and ID, with the existing owner-scoped list query. Hosted row caps can truncate large accounts. The [runbook](supabase/README.md#pagination-deferral) records the rollout check and the follow-up cursor design. |
 
-## Handover claims that require runtime evidence
+Browser roles remain limited to owner-scoped reads. The migration restricts document storage and bucket operations to trusted server access and keeps direct browser writes to document metadata and assistant messages blocked. The dashboard and handlers verify the signed-in user. Document mutation responses and auth redirects use private, no-store caching. Chat remains a placeholder.
 
-- The handover reports an existing PostgreSQL schema, provisioned profiles, RLS policies, and a private document bucket. The source references those resources, and the repository has no version-controlled SQL migrations or policy definitions to verify their deployed configuration. Profile creation and access, bucket privacy, direct-client access controls, and public signup email delivery remain untested.
-- Source checks on application routes show intended ownership enforcement. Cross-user isolation, write permissions on ownership and processing metadata, and policy enforcement at the database and storage boundaries require Step 23F evidence.
-- The responsive layout and state handling are visible in code. Browser behavior, accessibility, and end-to-end persistence after reload or a new login remain untested.
+## Verification
 
-## Known gaps and inconsistencies
-
-- Delete removes the object before the metadata row, so a subsequent database failure can leave a row pointing to a missing PDF. Upload cleanup is conditional and can fail or be skipped when the metadata lookup fails, so an unreferenced object is possible. These are source-level failure paths pending verification.
-- Selecting **Open document** loads the saved document's metadata into the workspace. PDF preview and text extraction are pending. New uploads are stored with `pending` status and no processor advances that state in the current code.
-- The landing page advertises semantic search, citations, streaming AI responses, and saved chat history ahead of implementation. Settings copy says authentication is pending even though auth code exists, and the deletion prompt mentions associated conversations before conversation persistence exists.
-- The starter README points to `app/page.tsx`, while the actual entry point is `src/app/page.tsx`. Repository setup and architecture documentation are part of Phase 7.
-
-## Verification from this handover
-
-| Verification | Result |
+| Check | Result |
 | --- | --- |
-| `npm run lint` | Passed, exit code `0`. |
-| `npx tsc --noEmit --incremental false` | Passed, exit code `0`. Incremental mode was disabled to avoid updating the build cache. |
-| Automated application tests | No test script or test suite was found in the repository. |
-| Production build and manual browser checks | Pending. No build or browser session was started during this documentation pass. |
-| Supabase runtime, isolation, and consistency checks | Pending approval for Step 23F. No live Supabase operations were performed. |
+| `npm run lint` and `npx tsc --noEmit` | Passed. |
+| `npm test` | 39 passed, 0 failed. Covered validation, ownership, SDK Storage responses, lost-key recovery, quota and rate responses, and authorized discard. |
+| Fresh migration and policies | 49 assertions passed on isolated PostgreSQL 19 with synthetic Supabase role and schema fixtures. |
+| Legacy adoption and rollback | 9 compatibility, 3 incompatible-ownership rollback, 2 unsupported-column rollback, and 4 late-failure atomicity assertions passed. The late-failure test verified that previously held privileges survived rollback. |
+| PostgreSQL concurrency | Two independent-session scenarios passed. One reservation held the account lock while a competing request waited, then the second was denied when the quota or rate window was exhausted. |
+| Production build and HTTP smoke | The default Turbopack build hit the environment's CSS worker port restriction. The production Webpack build and nine anonymous HTTP smoke scenarios passed using synthetic Supabase settings. |
 
-## Immediate next task
+## Hosted catalog review and disposable adoption results
 
-After user approval, start **Phase 3, Step 23F** in an authorized non-production environment. Use two test accounts, an unauthenticated session, and synthetic PDFs to verify the authentication lifecycle, data isolation and write controls, reload and re-login persistence, and failure and retry behavior. Record the outcomes and unresolved risks before drafting the Step 24 migrations. See [ROADMAP.md](ROADMAP.md) for the acceptance criteria.
+- The hosted PostgreSQL 17.12 catalog shows `conversations.user_id` absent, a single-column `conversations_document_id_fkey`, `documents_user_id_fkey` with account-delete cascade, permissive RLS, broad direct table grants, and no Supabase migration-history relation. The private 10 MiB PDF bucket and existing signup trigger were also present.
+- The supplied hosted [aggregate data preflight](supabase/verification/preflight-phase3-adoption.sql) had full table visibility and reported one user, one profile and one document, with zero conversations, messages, invalid rows, Storage metadata mismatches, enabled conversation UPDATE triggers or unexpected inherited browser grants. It found the existing `on_auth_user_created` trigger. The disposable PostgreSQL 17.12 stack intentionally started without migration history. Its CLI dry-run identified only `20261224000300_phase3_documents.sql`, and a successful apply recorded that version.
+- The [definition inspection query](supabase/verification/inspect-phase3-definitions-sql-editor.sql) returned the expected JSON in read-only transactions against a fresh catalog and a synthetic legacy catalog on PostgreSQL 17.12. Lint, TypeScript and all 39 route/SDK tests passed again.
+- The final hosted definition report contained 16 permissive policies for `authenticated`, four validated CHECKs, ten defaults and one Auth signup trigger. Its ownership predicates use columns retained in the new read grants. The hosted 10 MiB CHECK matches Phase 3. The extra case-insensitive `.pdf` predicate on legacy browser uploads stays in place under the new browser Storage denial. Defaults and signup behavior are compatible with the rehearsal. The existing signup hook inserts the raw display name first, and the new hook keeps that row. No migration SQL change or additional migration rehearsal was needed for these definition differences.
+- An injected inherited browser grant forced a late rollback. All 14 [rollback assertions](supabase/tests/phase3_adoption.sql) passed, including restoration of the old foreign keys, grants, and missing conversation-owner column. All 18 successful adoption assertions passed, including owner backfill, legacy constraints, account-delete restriction, descendant cascades, and access isolation. Two synthetic legacy PDFs were unchanged byte-for-byte after both attempts.
+- All 49 [SQL policy assertions](supabase/tests/phase3_security.sql), seven [end-to-end scenarios](tests/phase3-integration.mjs), nine anonymous HTTP smoke checks, and 39 route/SDK tests passed. Lint, TypeScript, and the Webpack production build passed. Turbopack hit the Codespaces CSS worker port restriction after retry. The disposable adoption stack was stopped and Docker reported no running containers for it. The [verification guide](supabase/verification/README.md) records commands and scope boundaries.
+- The default build was attempted again and still hit the Turbopack CSS worker's port restriction. A fresh Webpack production build and all nine anonymous HTTP smoke checks passed with synthetic Supabase settings.
+- Final pre-cutover rehearsal used a new, unlinked disposable Codespace stack. The CLI dry-run listed only `20261224000300_phase3_documents.sql`, and the schema stayed at the legacy checkpoint. A custom-format database archive restored into an empty disposable database and passed all 14 legacy preservation assertions. Two synthetic PDFs were backed up separately, restored to a private test bucket and verified by SHA-256. The stack was stopped and Docker reported no remaining DocuMind Phase 3 containers.
+- The [access inventory query](supabase/verification/inspect-phase3-access-sql-editor.sql) identified synthetic accessible views, a browser-executable RPC and publication membership. The new Webpack production build passed with nine smoke checks and a synthetic server-secret absence check on emitted public assets. Lint, TypeScript and all 39 regression tests passed. Default Turbopack again could not bind its CSS worker in this environment.
+- The hosted access report covered `graphql_public` and `public`, with no missing schemas or browser-accessible views. Its only executable RPC candidate was `graphql_public.graphql`, which runs with the caller's privileges for `anon` and `authenticated`. The Realtime publication exists and the report found no relevant table membership. The repository search found no signed Storage URL generation. No migration change was needed for these findings.
+- The actual hosted development database archive matched its SHA-256 manifest and restored in one transaction on PostgreSQL 17.12 with local Supabase roles in a disposable, network-disabled container. The restored checkpoint contains one user, identity, profile, document and matching Storage metadata row, with zero conversations or messages. The private bucket metadata, six RLS-enabled relations, 16 legacy policies, legacy document grant, signup trigger and original cascade FKs were present. The container and its memory-backed restore were removed. The PDF object bytes require their separate backup.
+- The restarted Codespace had the server-only key available and the configured project URL matched the backed-up database. The private PDF was downloaded through Storage without creating a signed URL. The backup matched the hosted document size, had a PDF header and matched the locally recorded SHA-256. The PDF and its manifest are restricted files outside Git. The existing database archive checksum still matched after the PDF backup.
+
+## Hosted development cutover completed
+
+- The final read-only preflight matched the reviewed catalog, SQL definitions, access inventory and data counts. The hosted CLI preview listed only `20261224000300_phase3_documents.sql`, with no role or seed files and Vault updates disabled. The approved apply succeeded. Migration history shows that version once.
+- The before-and-after SQL fingerprints matched for the original Auth user, profile, document and Storage metadata. The adopted document was ready, the bucket stayed private, and the ownership FKs, signup triggers, RLS and browser grants passed the migrated catalog checks. The hosted PDF matched the private backup after apply and after smoke-test cleanup.
+- Seven hosted smoke scenarios passed with the existing Codespace Webpack build. They covered confirmed test accounts and password sign-in, profile isolation and anonymous denial, interrupted upload recovery, cross-account and direct Data API/Storage denial, concurrent quotas, independent rate limits, document deletion, and session refresh and sign-out. The hosted accounts were confirmed through the Auth Admin API without sending mail. The earlier disposable Mailpit checks covered signup email and PKCE. Both hosted test accounts and all fixture documents and objects were removed. The final hosted checkpoint matched the one before the smoke tests.
+- The approved Git publication checks passed lint, TypeScript, 39 automated tests, the Webpack production build, and nine anonymous HTTP smoke checks. The default Turbopack build was blocked by the Codespace CSS worker port restriction. The one-time database password file was removed, and both backup checksums still matched.
+
+## Outstanding verification and risks
+
+- Signed Storage URLs issued outside the repository are outside the report's scope. The [runbook](supabase/README.md#owner-checklist-without-hosted-writes) records the completed development cutover and procedure for a future target.
+- Hosted email delivery and browser form interactions were outside the hosted HTTP suite. Verify the default production build and Vercel configuration at deployment.
+- Per-account limits leave aggregate free-tier usage, orphan objects, and abuse across multiple accounts to project monitoring.
+- Storage and PostgreSQL still commit independently. A crash in the late-write window can leave an orphan. Cleanup requires authorization and the procedure in the [migration runbook](supabase/README.md).

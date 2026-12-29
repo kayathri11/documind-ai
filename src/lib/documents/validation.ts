@@ -12,6 +12,10 @@ export async function validatePdf(
     return "File size must not exceed 10 MB.";
   }
 
+  if (Array.from(file.name).length > 255) {
+    return "File name must not exceed 255 characters.";
+  }
+
   if (!file.name.toLowerCase().endsWith(".pdf")) {
     return "Only PDF files are allowed.";
   }

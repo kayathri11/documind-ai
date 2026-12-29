@@ -19,9 +19,7 @@ async function getErrorMessage(
   );
 }
 
-export async function uploadDocument(
-  file: File
-): Promise<Document> {
+export async function uploadDocument(file: File): Promise<Document> {
   const formData = new FormData();
 
   formData.append("file", file);

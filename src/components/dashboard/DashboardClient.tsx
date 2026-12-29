@@ -67,7 +67,7 @@ export default function DashboardClient() {
   }
 
   function handleOpenDocument(document: Document) {
-    if (uploadLock.current) return;
+    if (uploadLock.current || document.storage_state !== "ready") return;
 
     setFile(null);
     setUploadedDocument(document);

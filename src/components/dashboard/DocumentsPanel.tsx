@@ -87,8 +87,10 @@ export default function DocumentsPanel({
   async function handleDelete(document: Document) {
     if (deleteLock.current || isUploading) return;
 
-    const confirmed = window.confirm(
-      `Permanently delete "${document.file_name}" and its associated conversations?\n\nThis action cannot be undone.`
+    const confirmed = document.storage_state === "deleting" || window.confirm(
+      document.storage_state === "uploading"
+        ? `Discard the unfinished upload for "${document.file_name}"?`
+        : `Permanently delete "${document.file_name}" and its associated conversations?\n\nThis action cannot be undone.`
     );
 
     if (!confirmed) return;
@@ -100,8 +102,6 @@ export default function DocumentsPanel({
 
     try {
       await onDeleteDocument(document);
-
-      await refreshDocuments();
     } catch (error) {
       setDeleteError(
         error instanceof Error
@@ -109,6 +109,7 @@ export default function DocumentsPanel({
           : "Unable to delete the document."
       );
     } finally {
+      await refreshDocuments();
       deleteLock.current = false;
       setDeletingId(null);
     }
@@ -196,7 +197,7 @@ export default function DocumentsPanel({
               {documents.length === 1
                 ? "document"
                 : "documents"}{" "}
-              uploaded
+                listed
             </p>
           </div>
 
@@ -219,8 +220,13 @@ export default function DocumentsPanel({
           ) : (
             <div className="space-y-4">
               {documents.map((document) => {
-                const status =
-                  statusConfig[document.status];
+                const awaitingDeletion = document.storage_state === "deleting";
+                const unfinished = document.storage_state === "uploading";
+                const status = awaitingDeletion
+                  ? { label: "Deletion pending", icon: Clock, className: "text-yellow-400" }
+                  : unfinished
+                    ? { label: "Unfinished upload", icon: Clock, className: "text-yellow-400" }
+                    : statusConfig[document.status];
 
                 const StatusIcon = status.icon;
 
@@ -275,13 +281,19 @@ export default function DocumentsPanel({
                       {status.label}
                     </div>
 
+                    {unfinished && (
+                      <p className="mt-2 text-xs text-zinc-400">
+                        Reselect the same PDF in Workspace to resume. You can discard it after 15 minutes without an upload attempt.
+                      </p>
+                    )}
+
                     <div className="mt-4 flex flex-wrap gap-3">
                       <button
                         type="button"
                         onClick={() =>
                           onOpenDocument(document)
                         }
-                        disabled={isBusy}
+                        disabled={isBusy || awaitingDeletion || unfinished}
                         className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-indigo-600/10 px-4 py-2.5 text-sm font-medium text-indigo-400 transition-colors hover:bg-indigo-600/20 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Open document
@@ -294,7 +306,7 @@ export default function DocumentsPanel({
                           void handleDelete(document)
                         }
                         disabled={isBusy}
-                        aria-label={`Delete ${document.file_name}`}
+                        aria-label={`${unfinished ? "Discard upload" : "Delete"} ${document.file_name}`}
                         className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-red-500/20 px-4 py-2.5 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {isDeleting ? (
@@ -308,7 +320,7 @@ export default function DocumentsPanel({
                         ) : (
                           <>
                             <Trash2 size={16} />
-                            Delete
+                            {awaitingDeletion ? "Retry deletion" : unfinished ? "Discard upload" : "Delete"}
                           </>
                         )}
                       </button>

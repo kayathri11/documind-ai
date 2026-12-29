@@ -18,8 +18,7 @@ export default function SettingsPanel() {
         </h3>
 
         <p className="mt-2 text-sm text-zinc-400">
-          Account and profile settings will be available
-          after authentication is implemented.
+          Workspace preferences will be available in a future update.
         </p>
       </div>
     </div>

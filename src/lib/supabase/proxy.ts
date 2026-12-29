@@ -31,7 +31,7 @@ export async function updateSession(
           return request.cookies.getAll();
         },
 
-        setAll(cookiesToSet) {
+          setAll(cookiesToSet, headers) {
           cookiesToSet.forEach(({ name, value }) => {
             request.cookies.set(name, value);
           });
@@ -39,6 +39,10 @@ export async function updateSession(
           supabaseResponse = NextResponse.next({
             request,
           });
+
+            Object.entries(headers).forEach(([name, value]) => {
+              supabaseResponse.headers.set(name, value);
+            });
 
           cookiesToSet.forEach(
             ({ name, value, options }) => {
@@ -71,13 +75,14 @@ export async function updateSession(
     pathname === "/signup";
 
   function redirectTo(path: string) {
-    const url = request.nextUrl.clone();
-
-    url.pathname = path;
-    url.search = "";
-
-    const redirectResponse =
-      NextResponse.redirect(url);
+    const redirectResponse = NextResponse.redirect(new URL(path, request.url));
+    for (const header of ["Cache-Control", "Expires", "Pragma"]) {
+      const value = supabaseResponse.headers.get(header);
+      if (value) redirectResponse.headers.set(header, value);
+    }
+    if (!redirectResponse.headers.has("Cache-Control")) {
+      redirectResponse.headers.set("Cache-Control", "private, no-store");
+    }
 
     supabaseResponse.cookies
       .getAll()
@@ -96,5 +101,8 @@ export async function updateSession(
     return redirectTo("/dashboard");
   }
 
+  if (!supabaseResponse.headers.has("Cache-Control")) {
+    supabaseResponse.headers.set("Cache-Control", "private, no-store");
+  }
   return supabaseResponse;
 }

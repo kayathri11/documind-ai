@@ -12,6 +12,7 @@ export type Document = {
   file_path: string;
   file_size: number;
   status: DocumentStatus;
+  storage_state: "uploading" | "ready" | "deleting";
   created_at: string;
 };
 

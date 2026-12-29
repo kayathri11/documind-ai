@@ -1,0 +1,51 @@
+# Template for an isolated CLI workdir. Keep migrations out until separately approved.
+project_id = "documind-phase3-integration"
+
+[api]
+enabled = true
+port = 55421
+
+[db]
+port = 55422
+shadow_port = 55420
+major_version = 17
+
+[db.migrations]
+enabled = true
+
+[db.seed]
+enabled = false
+
+[studio]
+enabled = false
+
+[realtime]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false
+
+[local_smtp]
+enabled = true
+port = 55424
+
+[storage]
+enabled = true
+file_size_limit = "10MiB"
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:43173"
+additional_redirect_urls = ["http://127.0.0.1:43173/auth/confirm"]
+jwt_expiry = 120
+enable_signup = true
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+
+[auth.rate_limit]
+email_sent = 30
